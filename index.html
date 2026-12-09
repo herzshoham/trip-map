@@ -153,7 +153,7 @@ const csv=(t,kind)=>t.trim().split('\n').map(l=>l.split('|')).filter(a=>a.length
 async function loadBig(){
   const tip=$('tip');const old=tip.textContent;tip.textContent='טוען שמות בעברית למפה…';
   try{
-    const r=await fetch('labels.json?v=2',{cache:'force-cache'});if(!r.ok)throw r.status;
+    const r=await fetch('labels.json?v=4');if(!r.ok)throw r.status;
     const d=await r.json();
     BIG=d.map(a=>({lat:a[0],lng:a[1],n:a[2],p:['country','city','town'][a[3]]||'town',pop:a[4]||0}));
     labelsReady=true;tip.textContent=old;drawLabels();
