@@ -237,42 +237,43 @@ async function loadCity(c,id=++reqId){
   layer.clearLayers(); renderTabs();
   $('list').innerHTML='<div class="state"><div class="spin"></div>אוסף מקומות מהאינטרנט…</div>';
   wiki(c,id);
-  const b=box(c,0.07), B=box(c,0.35), H='[out:json][timeout:20];(';
-  const jobs={
-    a:H+`nwr["tourism"~"^(attraction|museum|viewpoint|theme_park|zoo|aquarium|gallery)$"]["name"](${b});nwr["historic"~"^(castle|monument|ruins|archaeological_site)$"]["name"]["wikidata"](${b});nwr["amenity"="place_of_worship"]["name"]["wikidata"](${b}););out center tags 120;`,
-    h:H+`nwr["tourism"~"^(hotel|hostel|guest_house|resort)$"]["name"](${b}););out center tags 150;`,
-    r:H+`nwr["amenity"~"^(restaurant|cafe)$"]["name"](${b}););out center tags 200;`,
-    n:H+`nwr["natural"~"^(peak|waterfall|beach|cave_entrance|hot_spring)$"]["name"](${B});nwr["leisure"~"^(park|nature_reserve|garden)$"]["name"]["wikidata"](${B});nwr["boundary"~"^(national_park|protected_area)$"]["name"](${B}););out center tags 120;`
-  };
-  let pending=5, fitted=false;
-  const done=()=>{if(id!==reqId)return;pending--;if(pending>0&&!allItems().length){$('list').innerHTML=`<div class="state"><div class="spin"></div>אוסף מקומות מהאינטרנט… (${pending})</div>`;return}draw(!fitted);fitted=true;if(pending>0)$('list').insertAdjacentHTML('beforeend',`<div class="state" id="more"><div class="spin"></div>עוד נטען… (${pending})</div>`)};
+  const b=box(c,0.07), B=box(c,0.35);
+  const q=`[out:json][timeout:25];
+(nwr["tourism"~"^(attraction|museum|viewpoint|theme_park|zoo|aquarium|gallery)$"]["name"](${b});nwr["historic"~"^(castle|monument|ruins|archaeological_site)$"]["name"]["wikidata"](${b});nwr["amenity"="place_of_worship"]["name"]["wikidata"]["tourism"](${b}););out center tags 90;
+(nwr["tourism"~"^(hotel|hostel|guest_house|resort)$"]["name"](${b}););out center tags 90;
+(nwr["amenity"~"^(restaurant|cafe)$"]["name"](${b}););out center tags 120;
+(nwr["natural"~"^(peak|waterfall|beach|cave_entrance|hot_spring)$"]["name"](${B});nwr["leisure"~"^(park|nature_reserve|garden)$"]["name"]["wikidata"](${B});nwr["boundary"~"^(national_park|protected_area)$"]["name"](${B}););out center tags 70;`;
+  let pending=2, fitted=false, osmFailed=false;
+  const done=()=>{if(id!==reqId)return;pending--;
+    if(pending>0&&!allItems().length){$('list').innerHTML='<div class="state"><div class="spin"></div>אוסף מלונות, מסעדות ואטרקציות…<br><small>יכול לקחת עד חצי דקה</small></div>';return}
+    draw(!fitted);fitted=true;
+    if(pending>0)$('list').insertAdjacentHTML('beforeend','<div class="state"><div class="spin"></div>טוען מלונות, מסעדות וטבע…</div>');
+    if(pending===0&&osmFailed){$('list').insertAdjacentHTML('afterbegin','<div class="state">שרת המלונות והמסעדות עמוס כרגע. <button class="btn" id="retry" type="button">לנסות שוב</button></div>');const r=$('retry');if(r)r.onclick=()=>loadCity(c)}};
   const add=arr=>{const names=new Set(items.map(i=>i.cat+i.name));for(const x of arr)if(!names.has(x.cat+x.name)){items.push(x);names.add(x.cat+x.name)}items.sort((x,y)=>y.score-x.score)};
   wikiPlaces(c).then(arr=>{if(id===reqId){add(arr);done()}}).catch(()=>{if(id===reqId)done()});
-  for(const k in jobs){
-    overpass(jobs[k]).then(d=>{if(id===reqId){add(parse(d,c,k));done()}}).catch(()=>{if(id===reqId){done();failed.push(k)}});
-  }
-  const failed=[];
-  setTimeout(()=>{if(id===reqId&&failed.length&&pending===0){$('list').insertAdjacentHTML('beforeend','<div class="state">חלק מהשרתים עמוסים. <button class="btn" id="retry" type="button">לנסות שוב</button></div>');const r=$('retry');if(r)r.onclick=()=>loadCity(c)}},26000);
+  overpass(q).then(d=>{if(id===reqId){add(parse(d,c));done()}}).catch(()=>{if(id===reqId){osmFailed=true;done()}});
 }
 async function wikiPlaces(c){
   const get=async l=>{const r=await fetch(`https://${l}.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${c.lat}|${c.lng}&gsradius=10000&gslimit=40&format=json&origin=*`);const j=await r.json();return (j.query?.geosearch||[]).map(g=>({l,g}))};
-  const res=(await Promise.allSettled([get('he'),get('en')])).flatMap(r=>r.status==='fulfilled'?r.value:[]);
+  const res=(await Promise.allSettled([get('he')])).flatMap(r=>r.status==='fulfilled'?r.value:[]);
   const skip=new RegExp('^('+[c.name,c.en].filter(Boolean).map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')$','i');
   return res.filter(({g})=>!skip.test(g.title)&&!/\(|^רשימת|^List of/.test(g.title)).map(({l,g})=>({id:'w'+l+g.pageid,cat:'a',name:g.title,lat:g.lat,lng:g.lon,url:'',wiki:l+':'+g.title,extra:'ערך בוויקיפדיה',score:l==='he'?3:1}));
 }
-async function wiki(c,id){
+async function wiki(c,id){ // רק בעברית: ערך בוויקיפדיה העברית, או תיאור קצר מוויקינתונים
   try{
-    let lang='',title='';
-    if(c.wiki&&c.wiki.includes(':')){const p=c.wiki.split(':');lang=p[0];title=p.slice(1).join(':')}
+    let title='',desc='';
+    if(c.wiki&&c.wiki.startsWith('he:'))title=c.wiki.slice(3);
     if(c.wd){
-      const r=await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(c.wd)}&props=sitelinks&sitefilter=hewiki|enwiki&format=json&origin=*`);
-      const j=await r.json();const sl=j.entities?.[c.wd]?.sitelinks||{};
-      if(sl.hewiki){lang='he';title=sl.hewiki.title}else if(sl.enwiki&&!title){lang='en';title=sl.enwiki.title}
+      const r=await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(c.wd)}&props=sitelinks|descriptions&sitefilter=hewiki&languages=he&format=json&origin=*`);
+      const j=await r.json();const en=j.entities?.[c.wd]||{};
+      if(en.sitelinks?.hewiki)title=en.sitelinks.hewiki.title;
+      desc=en.descriptions?.he?.value||'';
     }
-    if(!title)return;
-    const r=await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`);
-    if(!r.ok)return;const j=await r.json();
-    if(id===reqId&&j.extract&&j.type!=='disambiguation')$('pW').textContent=j.extract;
+    if(title){
+      const r=await fetch(`https://he.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`);
+      if(r.ok){const j=await r.json();if(j.extract&&j.type!=='disambiguation'){if(id===reqId)$('pW').textContent=j.extract;return}}
+    }
+    if(desc&&id===reqId)$('pW').textContent=desc;
   }catch(e){}
 }
 function box(c,d){
@@ -281,12 +282,20 @@ function box(c,d){
   if(n-s<0.06){s=c.lat-0.04;n=c.lat+0.04}if(e-w<0.06){w=c.lng-0.04;e=c.lng+0.04}
   return [s,w,n,e].map(x=>x.toFixed(4)).join(',');
 }
-function overpass(q){ // שולח לכמה שרתים במקביל ולוקח את הראשון שעונה
-  const ctls=[];
-  const one=u=>{const ctl=new AbortController();ctls.push(ctl);const t=setTimeout(()=>ctl.abort(),25000);
-    return fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ctl.signal})
-      .then(r=>{clearTimeout(t);if(!r.ok)throw r.status;return r.json()}).then(j=>{if(j.remark&&/runtime error/i.test(j.remark)&&!(j.elements||[]).length)throw 'timeout';return j})};
-  return Promise.any(OVER.map(one)).then(j=>{ctls.forEach(c=>{try{c.abort()}catch(e){}});return j});
+async function overpass(q){ // שרת אחד בכל פעם, מעבר לשרת הבא אם נכשל
+  let last;
+  for(const u of OVER){
+    const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),30000);
+    try{
+      const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ctl.signal});
+      clearTimeout(t);
+      if(!r.ok){last=r.status;continue}
+      const j=await r.json();
+      if(!(j.elements||[]).length&&j.remark){last=j.remark;continue}
+      return j;
+    }catch(e){clearTimeout(t);last=e}
+  }
+  throw last;
 }
 function catOf(t){
   if(/^(hotel|hostel|guest_house|resort)$/.test(t.tourism))return'h';
@@ -297,14 +306,14 @@ function catOf(t){
 function parse(d,c,force){
   const seen=new Set(),out=[];
   for(const e of d.elements||[]){
-    const t=e.tags||{}; const name=t['name:he']||t.name; if(!name)continue;
+    const t=e.tags||{}; const name=t['name:he']||t['name:en']||t.name; if(!name)continue;
     const lat=e.lat??e.center?.lat, lng=e.lon??e.center?.lon; if(lat==null)continue;
     const cat=force||catOf(t), k=cat+name; if(seen.has(k))continue; seen.add(k);
     const kind=KIND[t.tourism]||KIND[t.historic]||KIND[t.natural]||KIND[t.leisure]||KIND[t.boundary]||KIND[t.amenity]||'';
     const url=okUrl(t.website||t['contact:website']||t.url);
-    let score=(force==='r'&&!t.website&&!t.cuisine?-1:0)+(t.wikidata?4:0)+(t.wikipedia?3:0)+(url?2:0)+(t.stars?+t.stars||1:0)+(t.michelin?4:0)+(t['name:en']?1:0);
+    let score=(t.amenity&&!t.website&&!t.cuisine?-1:0)+(t.amenity==='place_of_worship'?-2:0)+(t.wikidata?4:0)+(t.wikipedia?3:0)+(url?2:0)+(t.stars?+t.stars||1:0)+(t.michelin?4:0)+(t['name:en']?1:0);
     const extra=[kind,t.stars?('★'.repeat(Math.min(5,+t.stars||0))):'',t.cuisine?t.cuisine.split(';')[0].replace(/_/g,' '):''].filter(Boolean).join(' · ');
-    out.push({id:e.type+e.id,cat,name,alt:t['name:en']&&t['name:en']!==name?t['name:en']:'',lat,lng,url,extra,score,wiki:t.wikipedia||''});
+    out.push({id:e.type+e.id,cat,name,alt:t['name:he']&&t['name:en']&&t['name:en']!==name?t['name:en']:'',lat,lng,url,extra,score,wiki:t.wikipedia||''});
   }
   out.sort((x,y)=>y.score-x.score);
   const per={a:0,h:0,r:0,n:0};
