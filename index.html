@@ -243,8 +243,8 @@ async function loadCity(c,id=++reqId){
 (nwr["tourism"~"^(hotel|hostel|guest_house|resort)$"]["name"](${b}););out tags center 90;
 (nwr["amenity"~"^(restaurant|cafe)$"]["name"](${b}););out tags center 120;
 (nwr["natural"~"^(peak|waterfall|beach|cave_entrance|hot_spring)$"]["name"](${B});nwr["leisure"~"^(park|nature_reserve|garden)$"]["name"]["wikidata"](${B});nwr["boundary"~"^(national_park|protected_area)$"]["name"](${B}););out tags center 70;`;
-  const PH=[['hotel','h',0],['restaurant','r',0],['attraction','a',0],['museum','a',0],['waterfall','n',1],['national park','n',1],['hostel','h',0],['guest house','h',0],['cafe','r',0],['viewpoint','a',0],['beach','n',1],['resort','h',0],['peak','n',1],['zoo','a',0],['hot spring','n',1]];
-  let pending=2+PH.length, fitted=false;
+  const PH=[['hotel','h',0],['restaurant','r',0],['attraction','a',0],['museum','a',0],['temple','a',0],['market','a',0],['waterfall','n',1],['national park','n',1],['hostel','h',0],['guest house','h',0],['cafe','r',0],['viewpoint','a',0],['beach','n',1],['resort','h',0],['peak','n',1],['zoo','a',0],['hot spring','n',1]];
+  let pending=1+PH.length, fitted=false;
   const done=()=>{if(id!==reqId)return;pending--;
     if(pending>0&&!allItems().length){$('list').innerHTML='<div class="state"><div class="spin"></div>אוסף מלונות, מסעדות ואטרקציות…</div>';return}
     draw(!fitted&&pending<PH.length-3);if(pending<PH.length-3)fitted=true;
@@ -252,7 +252,6 @@ async function loadCity(c,id=++reqId){
     else if(!allItems().length){$('list').innerHTML='<div class="state">לא מצאתי מקומות כאן. <button class="btn" id="retry" type="button">לנסות שוב</button></div>';const r=$('retry');if(r)r.onclick=()=>loadCity(c)}};
   const add=arr=>{const names=new Set(items.map(i=>i.cat+i.name.toLowerCase()));for(const x of arr)if(!names.has(x.cat+x.name.toLowerCase())){items.push(x);names.add(x.cat+x.name.toLowerCase())}items.sort((x,y)=>y.score-x.score)};
   wikiPlaces(c).then(arr=>{if(id===reqId){add(arr);done()}}).catch(()=>{if(id===reqId)done()});
-  overpass(q).then(d=>{if(id===reqId){add(parse(d,c));done()}}).catch(()=>{if(id===reqId)done()});
   (async()=>{ // חיפוש לפי סוג מקום, בקשה אחת בשנייה (מדיניות השרת)
     for(const [ph,cat,wide] of PH){
       if(id!==reqId)return;
