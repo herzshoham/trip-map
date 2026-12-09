@@ -7,7 +7,8 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700&family=Assistant:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#13212b);--ink:light-dark(#10222e,#eaf1f4);--mute:light-dark(#566a77,#9db1bd);--line:light-dark(#dfe7eb,#26404f);--chip:light-dark(#f0f5f7,#1b2f3c);--pin:#ff5a36;--a:#e8453c;--h:#3a6fd8;--r:#f39c12;--n:#1f9e5a;--m:#8e44ad}
+:root{--bg:#fff;--ink:#10222e;--mute:#566a77;--line:#dfe7eb;--chip:#f0f5f7}
+@supports (color:light-dark(#000,#fff)){:root{color-scheme:light dark;--bg:light-dark(#fff,#13212b);--ink:light-dark(#10222e,#eaf1f4);--mute:light-dark(#566a77,#9db1bd);--line:light-dark(#dfe7eb,#26404f);--chip:light-dark(#f0f5f7,#1b2f3c);--pin:#ff5a36;--a:#e8453c;--h:#3a6fd8;--r:#f39c12;--n:#1f9e5a;--m:#8e44ad}}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
 body{font:16px/1.5 Assistant,"Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--bg);overflow:hidden}
@@ -15,7 +16,8 @@ h1,h2,h3{font-family:Rubik,Assistant,sans-serif;margin:0;line-height:1.15}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--pin);outline-offset:2px}
-#map{position:fixed;inset:0;z-index:0}
+#map{position:fixed;top:0;right:0;bottom:0;left:0;width:100%;height:100%;z-index:0;direction:ltr;background:#e8eef0}
+#map .leaflet-tooltip{direction:rtl}
 /* search bar */
 .bar{position:fixed;top:max(10px,env(safe-area-inset-top));right:10px;left:10px;z-index:500;display:flex;gap:8px;max-width:560px;margin-inline-start:auto}
 .search{flex:1;position:relative}
@@ -113,7 +115,9 @@ button{cursor:pointer}
   </form>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>window.onerror=function(m){var t=document.getElementById('tip');if(t){t.style.display='block';t.textContent='שגיאה: '+m}};</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>if(!window.L)document.write('<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><\/script>');</script>
 <script>
 {
 const CATS={a:'אטרקציות',h:'מלונות',r:'מסעדות',n:'טבע וטיולים'};
@@ -135,7 +139,11 @@ const persist=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
 const dark=matchMedia('(prefers-color-scheme: dark)').matches;
 const map=L.map('map',{zoomControl:false,worldCopyJump:true}).setView([20,105],4);
 L.control.zoom({position:'bottomleft'}).addTo(map);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/'+(dark?'dark_all':'voyager')+'/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'© OpenStreetMap · © CARTO'}).addTo(map);
+let tiles=L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/'+(dark?'dark_all':'voyager')+'/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'© OpenStreetMap · © CARTO'}).addTo(map);
+let tileErr=0,tileOk=0;
+tiles.on('tileload',()=>tileOk++);
+tiles.on('tileerror',()=>{if(++tileErr===4&&!tileOk){map.removeLayer(tiles);tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map)}});
+setTimeout(()=>map.invalidateSize(),300);addEventListener('resize',()=>map.invalidateSize());
 const layer=L.layerGroup().addTo(map);
 let cityMark=null;
 
