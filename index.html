@@ -239,11 +239,11 @@ async function loadCity(c,id=++reqId){
   wiki(c,id);
   const b=box(c,0.07), B=box(c,0.35);
   const q=`[out:json][timeout:25];
-(nwr["tourism"~"^(attraction|museum|viewpoint|theme_park|zoo|aquarium|gallery)$"]["name"](${b});nwr["historic"~"^(castle|monument|ruins|archaeological_site)$"]["name"]["wikidata"](${b});nwr["amenity"="place_of_worship"]["name"]["wikidata"]["tourism"](${b}););out center tags 90;
-(nwr["tourism"~"^(hotel|hostel|guest_house|resort)$"]["name"](${b}););out center tags 90;
-(nwr["amenity"~"^(restaurant|cafe)$"]["name"](${b}););out center tags 120;
-(nwr["natural"~"^(peak|waterfall|beach|cave_entrance|hot_spring)$"]["name"](${B});nwr["leisure"~"^(park|nature_reserve|garden)$"]["name"]["wikidata"](${B});nwr["boundary"~"^(national_park|protected_area)$"]["name"](${B}););out center tags 70;`;
-  const PH=[['hotel','h',0],['restaurant','r',0],['tourist attraction','a',0],['museum','a',0],['waterfall','n',1],['national park','n',1],['hostel','h',0],['guest house','h',0],['cafe','r',0],['viewpoint','a',0],['beach','n',1],['resort','h',0],['peak','n',1],['zoo','a',0],['hot spring','n',1]];
+(nwr["tourism"~"^(attraction|museum|viewpoint|theme_park|zoo|aquarium|gallery)$"]["name"](${b});nwr["historic"~"^(castle|monument|ruins|archaeological_site)$"]["name"]["wikidata"](${b});nwr["amenity"="place_of_worship"]["name"]["wikidata"]["tourism"](${b}););out tags center 90;
+(nwr["tourism"~"^(hotel|hostel|guest_house|resort)$"]["name"](${b}););out tags center 90;
+(nwr["amenity"~"^(restaurant|cafe)$"]["name"](${b}););out tags center 120;
+(nwr["natural"~"^(peak|waterfall|beach|cave_entrance|hot_spring)$"]["name"](${B});nwr["leisure"~"^(park|nature_reserve|garden)$"]["name"]["wikidata"](${B});nwr["boundary"~"^(national_park|protected_area)$"]["name"](${B}););out tags center 70;`;
+  const PH=[['hotel','h',0],['restaurant','r',0],['attraction','a',0],['museum','a',0],['waterfall','n',1],['national park','n',1],['hostel','h',0],['guest house','h',0],['cafe','r',0],['viewpoint','a',0],['beach','n',1],['resort','h',0],['peak','n',1],['zoo','a',0],['hot spring','n',1]];
   let pending=2+PH.length, fitted=false;
   const done=()=>{if(id!==reqId)return;pending--;
     if(pending>0&&!allItems().length){$('list').innerHTML='<div class="state"><div class="spin"></div>אוסף מלונות, מסעדות ואטרקציות…</div>';return}
