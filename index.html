@@ -145,7 +145,7 @@ const map=L.map('map',{zoomControl:false,worldCopyJump:true}).setView([20,105],4
 L.control.zoom({position:'bottomleft'}).addTo(map);
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:16,attribution:'Esri · © OpenStreetMap'}).addTo(map);
 /* ---------- שמות בעברית על המפה ---------- */
-const OVER=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+const OVER=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
 const lblLayer=L.layerGroup().addTo(map);
 let BIG=[],SMALL=new Map(),labelsReady=false;
 const OVQ=async q=>{let last;for(const u of OVER){try{const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});if(r.ok)return r.text();last=r.status}catch(e){last=e}}throw last};
@@ -153,9 +153,9 @@ const csv=(t,kind)=>t.trim().split('\n').map(l=>l.split('|')).filter(a=>a.length
 async function loadBig(){
   const tip=$('tip');const old=tip.textContent;tip.textContent='טוען שמות בעברית למפה…';
   try{
-    const r=await fetch('labels.json?v=4');if(!r.ok)throw r.status;
+    const r=await fetch('labels.json?v=5');if(!r.ok)throw r.status;
     const d=await r.json();
-    BIG=d.map(a=>({lat:a[0],lng:a[1],n:a[2],p:['country','city','town'][a[3]]||'town',pop:a[4]||0}));
+    BIG=d.map(a=>({lat:a[0],lng:a[1],n:a[2],p:['country','city','town','village'][a[3]]||'town',pop:a[4]||0}));
     labelsReady=true;tip.textContent=old;drawLabels();
   }catch(e){tip.textContent='לא הצלחתי לטעון שמות בעברית. רענן את הדף כדי לנסות שוב.'}
 }
@@ -180,7 +180,8 @@ function drawLabels(){
   for(const x of BIG){
     if(!b.contains([x.lat,x.lng]))continue;
     if(x.p==='country'){if(z<=6)cand.push({...x,r:z<=4?1e12:1e5,c:1})}
-    else if(x.p==='town'){if(z>=8)cand.push({...x,r:(x.pop||3000)/5})}
+    else if(x.p==='town'){if(z>=8||(z>=7&&x.pop>30000))cand.push({...x,r:(x.pop||3000)/5})}
+    else if(x.p==='village'){if(z>=10)cand.push({...x,r:(x.pop||300)/20})}
     else if(x.pop>=minPop(z)||z>=8)cand.push({...x,r:x.pop||1e4});
   }
   if(z>=11)for(const arr of SMALL.values())for(const x of arr){if(b.contains([x.lat,x.lng]))cand.push({...x,r:(x.pop||500)/10})}
@@ -216,7 +217,7 @@ function cityFrom(j,lat,lng){
   const name=a.city||a.town||a.village||a.municipality||a.county||a.state||j.name||'מקום';
   const bb=(j.boundingbox||[]).map(Number);
   return {key:(j.osm_type||'x')+(j.osm_id||Math.round(lat*100)+'_'+Math.round(lng*100)),name,country:a.country||'',
-    lat:+j.lat||lat,lng:+j.lon||lng,bb,wiki:(j.extratags||{}).wikipedia||'',en:(j.namedetails||{})['name:en']||''};
+    lat:+j.lat||lat,lng:+j.lon||lng,bb,wiki:(j.extratags||{}).wikipedia||'',wd:(j.extratags||{}).wikidata||'',en:(j.namedetails||{})['name:en']||''};
 }
 async function openAt(lat,lng){
   const id=++reqId;
@@ -233,54 +234,59 @@ async function loadCity(c,id=++reqId){
   $('pT').textContent=c.name; $('pS').textContent=c.country; $('pW').textContent='';
   if(cityMark)cityMark.remove();
   cityMark=L.circleMarker([c.lat,c.lng],{radius:9,color:'#fff',weight:3,fillColor:'#ff5a36',fillOpacity:1,bubblingMouseEvents:false}).addTo(map);
-  renderTabs(); $('list').innerHTML='<div class="state"><div class="spin"></div>אוסף אטרקציות, מלונות, מסעדות וטבע מהאינטרנט…<br><small>יכול לקחת כמה שניות</small></div>';
-  layer.clearLayers();
+  layer.clearLayers(); renderTabs();
+  $('list').innerHTML='<div class="state"><div class="spin"></div>אוסף מקומות מהאינטרנט…</div>';
   wiki(c,id);
-  try{
-    const data=await overpass(c); if(id!==reqId)return;
-    items=parse(data,c); draw();
-  }catch(e){
-    if(id!==reqId)return; items=[]; draw();
-    $('list').insertAdjacentHTML('afterbegin','<div class="state">שרת הנתונים עמוס כרגע. <button class="btn" id="retry" type="button">לנסות שוב</button></div>');
-    const b=$('retry'); if(b)b.onclick=()=>loadCity(c);
+  const b=box(c,0.07), B=box(c,0.35), H='[out:json][timeout:20];(';
+  const jobs={
+    a:H+`nwr["tourism"~"^(attraction|museum|viewpoint|theme_park|zoo|aquarium|gallery)$"]["name"](${b});nwr["historic"~"^(castle|monument|ruins|archaeological_site)$"]["name"]["wikidata"](${b});nwr["amenity"="place_of_worship"]["name"]["wikidata"](${b}););out center tags 120;`,
+    h:H+`nwr["tourism"~"^(hotel|hostel|guest_house|resort)$"]["name"](${b}););out center tags 150;`,
+    r:H+`nwr["amenity"~"^(restaurant|cafe)$"]["name"](${b}););out center tags 200;`,
+    n:H+`nwr["natural"~"^(peak|waterfall|beach|cave_entrance|hot_spring)$"]["name"](${B});nwr["leisure"~"^(park|nature_reserve|garden)$"]["name"]["wikidata"](${B});nwr["boundary"~"^(national_park|protected_area)$"]["name"](${B}););out center tags 120;`
+  };
+  let pending=5, fitted=false;
+  const done=()=>{if(id!==reqId)return;pending--;if(pending>0&&!allItems().length){$('list').innerHTML=`<div class="state"><div class="spin"></div>אוסף מקומות מהאינטרנט… (${pending})</div>`;return}draw(!fitted);fitted=true;if(pending>0)$('list').insertAdjacentHTML('beforeend',`<div class="state" id="more"><div class="spin"></div>עוד נטען… (${pending})</div>`)};
+  const add=arr=>{const names=new Set(items.map(i=>i.cat+i.name));for(const x of arr)if(!names.has(x.cat+x.name)){items.push(x);names.add(x.cat+x.name)}items.sort((x,y)=>y.score-x.score)};
+  wikiPlaces(c).then(arr=>{if(id===reqId){add(arr);done()}}).catch(()=>{if(id===reqId)done()});
+  for(const k in jobs){
+    overpass(jobs[k]).then(d=>{if(id===reqId){add(parse(d,c,k));done()}}).catch(()=>{if(id===reqId){done();failed.push(k)}});
   }
+  const failed=[];
+  setTimeout(()=>{if(id===reqId&&failed.length&&pending===0){$('list').insertAdjacentHTML('beforeend','<div class="state">חלק מהשרתים עמוסים. <button class="btn" id="retry" type="button">לנסות שוב</button></div>');const r=$('retry');if(r)r.onclick=()=>loadCity(c)}},26000);
+}
+async function wikiPlaces(c){
+  const get=async l=>{const r=await fetch(`https://${l}.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${c.lat}|${c.lng}&gsradius=10000&gslimit=40&format=json&origin=*`);const j=await r.json();return (j.query?.geosearch||[]).map(g=>({l,g}))};
+  const res=(await Promise.allSettled([get('he'),get('en')])).flatMap(r=>r.status==='fulfilled'?r.value:[]);
+  const skip=new RegExp('^('+[c.name,c.en].filter(Boolean).map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')$','i');
+  return res.filter(({g})=>!skip.test(g.title)&&!/\(|^רשימת|^List of/.test(g.title)).map(({l,g})=>({id:'w'+l+g.pageid,cat:'a',name:g.title,lat:g.lat,lng:g.lon,url:'',wiki:l+':'+g.title,extra:'ערך בוויקיפדיה',score:l==='he'?3:1}));
 }
 async function wiki(c,id){
   try{
-    let lang='he',title=c.name;
-    if(c.wiki){const p=c.wiki.split(':');if(p.length>1){lang=p[0];title=p.slice(1).join(':')}}
-    const tryGet=async(l,t)=>{const r=await fetch(`https://${l}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(t)}`);if(!r.ok)throw 0;const j=await r.json();if(j.type==='disambiguation'||!j.extract)throw 0;return j.extract};
-    let txt='';
-    try{txt=await tryGet('he',c.name)}catch(e){try{txt=await tryGet(lang,title)}catch(e2){}}
-    if(id===reqId&&txt)$('pW').textContent=txt;
+    let lang='',title='';
+    if(c.wiki&&c.wiki.includes(':')){const p=c.wiki.split(':');lang=p[0];title=p.slice(1).join(':')}
+    if(c.wd){
+      const r=await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(c.wd)}&props=sitelinks&sitefilter=hewiki|enwiki&format=json&origin=*`);
+      const j=await r.json();const sl=j.entities?.[c.wd]?.sitelinks||{};
+      if(sl.hewiki){lang='he';title=sl.hewiki.title}else if(sl.enwiki&&!title){lang='en';title=sl.enwiki.title}
+    }
+    if(!title)return;
+    const r=await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`);
+    if(!r.ok)return;const j=await r.json();
+    if(id===reqId&&j.extract&&j.type!=='disambiguation')$('pW').textContent=j.extract;
   }catch(e){}
 }
-function box(c,d){ // bbox סביב מרכז העיר, מוגבל בגודל
+function box(c,d){
   let [s,n,w,e]=c.bb.length===4?c.bb:[c.lat-d,c.lat+d,c.lng-d,c.lng+d];
   s=Math.max(s,c.lat-d);n=Math.min(n,c.lat+d);w=Math.max(w,c.lng-d);e=Math.min(e,c.lng+d);
-  if(n-s<0.04){s=c.lat-0.03;n=c.lat+0.03}if(e-w<0.04){w=c.lng-0.03;e=c.lng+0.03}
+  if(n-s<0.06){s=c.lat-0.04;n=c.lat+0.04}if(e-w<0.06){w=c.lng-0.04;e=c.lng+0.04}
   return [s,w,n,e].map(x=>x.toFixed(4)).join(',');
 }
-async function overpass(c){
-  const b=box(c,0.12), B=box(c,0.45);
-  const q=`[out:json][timeout:30];(
-nwr["tourism"~"^(attraction|museum|viewpoint|theme_park|zoo|aquarium|gallery)$"]["name"](${b});
-nwr["historic"~"^(castle|monument|ruins|archaeological_site)$"]["name"]["wikidata"](${b});
-nwr["amenity"="place_of_worship"]["name"]["wikidata"]["tourism"](${b});
-nwr["tourism"~"^(hotel|hostel|guest_house|resort)$"]["name"](${b});
-nwr["amenity"~"^(restaurant|cafe)$"]["name"]["website"](${b});
-nwr["amenity"="restaurant"]["name"]["michelin"](${b});
-nwr["natural"~"^(peak|waterfall|beach|cave_entrance)$"]["name"]["wikidata"](${B});
-nwr["leisure"~"^(park|nature_reserve|garden)$"]["name"]["wikidata"](${B});
-nwr["boundary"~"^(national_park|protected_area)$"]["name"]["wikidata"](${B});
-);out center tags 700;`;
-  let last;
-  for(const u of OVER){
-    try{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),35000);
-      const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ctl.signal});
-      clearTimeout(t); if(r.ok)return r.json(); last=r.status;}catch(e){last=e}
-  }
-  throw last;
+function overpass(q){ // שולח לכמה שרתים במקביל ולוקח את הראשון שעונה
+  const ctls=[];
+  const one=u=>{const ctl=new AbortController();ctls.push(ctl);const t=setTimeout(()=>ctl.abort(),25000);
+    return fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ctl.signal})
+      .then(r=>{clearTimeout(t);if(!r.ok)throw r.status;return r.json()}).then(j=>{if(j.remark&&/runtime error/i.test(j.remark)&&!(j.elements||[]).length)throw 'timeout';return j})};
+  return Promise.any(OVER.map(one)).then(j=>{ctls.forEach(c=>{try{c.abort()}catch(e){}});return j});
 }
 function catOf(t){
   if(/^(hotel|hostel|guest_house|resort)$/.test(t.tourism))return'h';
@@ -288,15 +294,15 @@ function catOf(t){
   if(t.natural||t.leisure||t.boundary)return'n';
   return'a';
 }
-function parse(d,c){
+function parse(d,c,force){
   const seen=new Set(),out=[];
   for(const e of d.elements||[]){
     const t=e.tags||{}; const name=t['name:he']||t.name; if(!name)continue;
     const lat=e.lat??e.center?.lat, lng=e.lon??e.center?.lon; if(lat==null)continue;
-    const cat=catOf(t), k=cat+name; if(seen.has(k))continue; seen.add(k);
+    const cat=force||catOf(t), k=cat+name; if(seen.has(k))continue; seen.add(k);
     const kind=KIND[t.tourism]||KIND[t.historic]||KIND[t.natural]||KIND[t.leisure]||KIND[t.boundary]||KIND[t.amenity]||'';
     const url=okUrl(t.website||t['contact:website']||t.url);
-    let score=(t.wikidata?4:0)+(t.wikipedia?3:0)+(url?2:0)+(t.stars?+t.stars||1:0)+(t.michelin?4:0)+(t['name:en']?1:0);
+    let score=(force==='r'&&!t.website&&!t.cuisine?-1:0)+(t.wikidata?4:0)+(t.wikipedia?3:0)+(url?2:0)+(t.stars?+t.stars||1:0)+(t.michelin?4:0)+(t['name:en']?1:0);
     const extra=[kind,t.stars?('★'.repeat(Math.min(5,+t.stars||0))):'',t.cuisine?t.cuisine.split(';')[0].replace(/_/g,' '):''].filter(Boolean).join(' · ');
     out.push({id:e.type+e.id,cat,name,alt:t['name:en']&&t['name:en']!==name?t['name:en']:'',lat,lng,url,extra,score,wiki:t.wikipedia||''});
   }
@@ -329,7 +335,7 @@ function card(i,city){
   ${i.mine?`<button type="button" class="del" data-del="${esc(i.id)}">מחיקה</button>`:`<button type="button" class="star${isSaved(i.id)?' on':''}" data-star="${esc(i.id)}" aria-label="שמירה לטיול">${isSaved(i.id)?'★':'☆'}</button>`}
   </article>`;
 }
-function draw(){
+function draw(fit){
   renderTabs(); layer.clearLayers();
   const its=allItems().filter(i=>tab==='all'||i.cat===tab);
   for(const i of its){
@@ -339,7 +345,7 @@ function draw(){
   }
   if(!its.length){$('list').innerHTML='<div class="state">לא נמצאו מקומות בקטגוריה הזו כאן.<br>אפשר להוסיף משהו משלך למטה.</div>';return}
   $('list').innerHTML=its.map(i=>card(i)).join('');
-  if(its.length&&cur){const g=L.featureGroup(layer.getLayers());try{map.fitBounds(g.getBounds().pad(.1),{maxZoom:14,paddingTopLeft:[0,70],paddingBottomRight:innerWidth>760?[450,0]:[0,innerHeight*.62]})}catch(e){}}
+  if(fit&&its.length&&cur){const g=L.featureGroup(layer.getLayers());try{map.fitBounds(g.getBounds().pad(.1),{maxZoom:14,paddingTopLeft:[0,70],paddingBottomRight:innerWidth>760?[450,0]:[0,innerHeight*.62]})}catch(e){}}
 }
 function showPanel(){$('panel').classList.add('open');document.body.classList.add('po');$('tip').style.display='none';$('addbar').style.display=''}
 function hidePanel(){$('panel').classList.remove('open','big');document.body.classList.remove('po');reqId++}
@@ -360,7 +366,7 @@ function showTrip(){
 map.on('click',e=>openAt(e.latlng.lat,e.latlng.lng));
 $('pX').onclick=hidePanel;
 $('grab').onclick=()=>$('panel').classList.toggle('big');
-$('tabs').onclick=e=>{const t=e.target.closest('.tab');if(t){tab=t.dataset.t;draw()}};
+$('tabs').onclick=e=>{const t=e.target.closest('.tab');if(t){tab=t.dataset.t;draw(true)}};
 $('list').onclick=e=>{
   const f=e.target.closest('[data-fly]');if(f){const [a,b]=f.dataset.fly.split(',').map(Number);if(!isNaN(a))map.flyTo([a,b],16);if(innerWidth<=760)$('panel').classList.remove('big');return}
   const s=e.target.closest('[data-star]');
