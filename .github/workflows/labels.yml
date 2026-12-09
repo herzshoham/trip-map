@@ -1,0 +1,21 @@
+name: Build Hebrew labels
+on:
+  workflow_dispatch:
+  push:
+    paths: ['scripts/build_labels.py', '.github/workflows/labels.yml']
+  schedule:
+    - cron: '17 3 1 * *'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/build_labels.py
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898333+github-actions[bot]@users.noreply.github.com"
+          git add labels.json
+          git diff --cached --quiet || git commit -m "Update Hebrew labels"
+          git push
