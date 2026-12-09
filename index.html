@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>מפת הטיול הגדול</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700&family=Assistant:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#13212b);--ink:light-dark(#10222e,#eaf1f4);--mute:light-dark(#566a77,#9db1bd);--line:light-dark(#dfe7eb,#26404f);--chip:light-dark(#f0f5f7,#1b2f3c);--pin:#ff5a36;--a:#e8453c;--h:#3a6fd8;--r:#f39c12;--n:#1f9e5a;--m:#8e44ad}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{font:16px/1.5 Assistant,"Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--bg);overflow:hidden}
+h1,h2,h3{font-family:Rubik,Assistant,sans-serif;margin:0;line-height:1.15}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--pin);outline-offset:2px}
+#map{position:fixed;inset:0;z-index:0}
+/* search bar */
+.bar{position:fixed;top:max(10px,env(safe-area-inset-top));right:10px;left:10px;z-index:500;display:flex;gap:8px;max-width:560px;margin-inline-start:auto}
+.search{flex:1;position:relative}
+.search input{width:100%;height:48px;border-radius:24px;border:0;padding:0 18px;font-size:16px;background:var(--bg);box-shadow:0 2px 10px rgb(0 0 0/.22)}
+.sug{position:absolute;top:54px;right:0;left:0;background:var(--bg);border-radius:14px;box-shadow:0 6px 24px rgb(0 0 0/.2);overflow:hidden;display:none}
+.sug button{display:block;width:100%;text-align:right;padding:12px 16px;border:0;background:none;border-bottom:1px solid var(--line)}
+.sug button small{color:var(--mute);display:block}
+.rb{width:48px;height:48px;border-radius:50%;border:0;background:var(--bg);box-shadow:0 2px 10px rgb(0 0 0/.22);font-size:20px;flex:none}
+.tip{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom));right:50%;transform:translateX(50%);z-index:400;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:22px;font-weight:600;box-shadow:0 2px 10px rgb(0 0 0/.25);text-align:center;max-width:92%}
+/* panel */
+.panel{position:fixed;z-index:600;background:var(--bg);display:flex;flex-direction:column;box-shadow:0 10px 40px rgb(0 0 0/.3);transition:transform .25s ease}
+@media(min-width:761px){.panel{top:0;bottom:0;right:0;width:min(440px,92vw);transform:translateX(105%)}.panel.open{transform:none}.bar{right:calc(10px)}body.po .bar{right:450px}}
+@media(max-width:760px){.panel{left:0;right:0;bottom:0;height:62vh;border-radius:20px 20px 0 0;transform:translateY(105%);padding-bottom:env(safe-area-inset-bottom)}.panel.open{transform:none}.panel.big{height:92vh}}
+.grab{display:none;width:44px;height:5px;border-radius:3px;background:var(--line);margin:8px auto 0;border:0;padding:0}
+@media(max-width:760px){.grab{display:block}}
+.ph{padding:14px 18px 0;border-bottom:1px solid var(--line)}
+.ph .row{display:flex;gap:10px;align-items:flex-start}
+.ph h2{font-size:28px;flex:1}
+.sub{color:var(--mute);font-size:14px;margin:4px 0 0}
+.wiki{font-size:14px;margin:8px 0 0;color:var(--ink);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.x{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--chip);font-size:18px;flex:none}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:12px 0;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:transparent;font-size:14px;white-space:nowrap}
+.tab[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.list{flex:1;overflow-y:auto;padding:8px 18px 20px}
+.card{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px;position:relative}
+.card h3{font-size:16px;padding-inline-end:44px;cursor:pointer}
+.card .meta{font-size:13px;color:var(--mute);margin:2px 0 8px}
+.card .meta i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:5px}
+.card p{margin:0 0 8px;font-size:14px;color:var(--mute)}
+.links{display:flex;gap:6px;flex-wrap:wrap}
+.links a{display:inline-flex;align-items:center;min-height:36px;padding:0 13px;border-radius:18px;text-decoration:none;font-weight:600;font-size:14px}
+.go{background:var(--pin);color:#fff}
+.sec{background:var(--chip);color:var(--ink);border:1px solid var(--line)}
+.star{position:absolute;top:6px;left:6px;width:40px;height:40px;border:0;background:none;font-size:22px;color:var(--mute)}
+.star.on{color:#f5b301}
+.mine{border-inline-start:4px solid var(--m)}
+.del{font-size:13px;border:0;background:none;color:var(--mute);text-decoration:underline;padding:6px 0}
+.state{color:var(--mute);text-align:center;padding:28px 10px}
+.spin{width:28px;height:28px;border:3px solid var(--line);border-top-color:var(--pin);border-radius:50%;margin:0 auto 10px;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.addbar{padding:10px 18px;border-top:1px solid var(--line);display:flex;gap:8px}
+.btn{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--chip);font-weight:600;white-space:nowrap}
+.btn.main{background:var(--pin);border-color:var(--pin);color:#fff;flex:1}
+/* modal */
+.modal{position:fixed;inset:0;background:rgb(0 0 0/.45);display:none;place-items:center;z-index:900;padding:16px}
+.modal.show{display:grid}
+.sheet{background:var(--bg);border-radius:18px;padding:20px;width:min(460px,100%);max-height:90vh;overflow:auto}
+.sheet h2{font-size:22px;margin-bottom:10px}
+.sheet label{display:block;font-weight:600;margin:12px 0 4px;font-size:15px}
+.sheet input,.sheet select,.sheet textarea{width:100%;min-height:44px;font-size:16px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--chip)}
+.sheet textarea{min-height:76px}
+.sheet .row{display:flex;gap:8px;margin-top:16px}
+.err{color:var(--pin);font-size:14px;min-height:18px;margin-top:6px}
+.dot{width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgb(0 0 0/.4)}
+.leaflet-container{font-family:Assistant,sans-serif}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="bar">
+  <div class="search">
+    <input id="q" type="search" placeholder="חיפוש עיר או מקום בעולם…" autocomplete="off" enterkeyhint="search">
+    <div class="sug" id="sug"></div>
+  </div>
+  <button class="rb" id="tripBtn" type="button" title="הטיול שלי" aria-label="הטיול שלי">★</button>
+  <button class="rb" id="locBtn" type="button" title="המיקום שלי" aria-label="המיקום שלי">◎</button>
+</div>
+<div class="tip" id="tip">לחץ על עיר או על כל מקום במפה כדי לראות מה שווה שם</div>
+
+<aside class="panel" id="panel" aria-label="פרטי יעד">
+  <button class="grab" id="grab" type="button" aria-label="הגדל/הקטן"></button>
+  <div class="ph">
+    <div class="row"><div style="flex:1"><h2 id="pT">יעד</h2><p class="sub" id="pS"></p></div><button class="x" id="pX" type="button" aria-label="סגור">✕</button></div>
+    <p class="wiki" id="pW"></p>
+    <div class="tabs" id="tabs" role="tablist"></div>
+  </div>
+  <div class="list" id="list"></div>
+  <div class="addbar" id="addbar"><button class="btn main" id="addBtn" type="button">+ להוסיף מקום משלי</button></div>
+</aside>
+
+<div class="modal" id="mod" role="dialog" aria-modal="true">
+  <form class="sheet" id="form">
+    <h2>הוספה ל<span id="fD"></span></h2>
+    <label for="fN">שם</label><input id="fN" maxlength="80" required>
+    <label for="fC">קטגוריה</label>
+    <select id="fC"><option value="a">אטרקציה</option><option value="h">מלון</option><option value="r">מסעדה</option><option value="n">טבע וטיולים</option></select>
+    <label for="fU">קישור לאתר (לא חובה)</label><input id="fU" type="url" dir="ltr" placeholder="https://">
+    <label for="fT">הערה (לא חובה)</label><textarea id="fT" maxlength="300"></textarea>
+    <div class="err" id="fE"></div>
+    <div class="row"><button class="btn main" type="submit">שמירה</button><button class="btn" type="button" id="fX">ביטול</button></div>
+  </form>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const CATS={a:'אטרקציות',h:'מלונות',r:'מסעדות',n:'טבע וטיולים'};
+const COL={a:'#e8453c',h:'#3a6fd8',r:'#f39c12',n:'#1f9e5a',m:'#8e44ad'};
+const KIND={attraction:'אטרקציה',museum:'מוזיאון',viewpoint:'תצפית',theme_park:'פארק שעשועים',zoo:'גן חיות',aquarium:'אקווריום',gallery:'גלריה',castle:'טירה',monument:'אנדרטה',ruins:'חורבות',archaeological_site:'אתר ארכאולוגי',temple:'מקדש',hotel:'מלון',hostel:'הוסטל',guest_house:'בית הארחה',resort:'ריזורט',apartment:'דירות',restaurant:'מסעדה',cafe:'בית קפה',peak:'פסגה',waterfall:'מפל',beach:'חוף',cave_entrance:'מערה',park:'פארק',nature_reserve:'שמורת טבע',national_park:'פארק לאומי',garden:'גן'};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const okUrl=u=>{if(!u)return'';u=String(u).split(';')[0].trim();if(/^www\./i.test(u))u='https://'+u;return /^https?:\/\//i.test(u)?u:''};
+const gmaps=(lat,lng,name)=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(name?name+' '+lat+','+lng:lat+','+lng);
+const gsearch=(n,c)=>'https://www.google.com/search?q='+encodeURIComponent(n+' '+c);
+
+/* ---------- storage (בדפדפן הזה) ---------- */
+const LS='tripmap.v2';
+let S={custom:[],saved:[]};
+try{S=Object.assign(S,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
+const persist=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
+
+/* ---------- map ---------- */
+const dark=matchMedia('(prefers-color-scheme: dark)').matches;
+const map=L.map('map',{zoomControl:false,worldCopyJump:true}).setView([20,105],4);
+L.control.zoom({position:'bottomleft'}).addTo(map);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/'+(dark?'dark_all':'voyager')+'/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'© OpenStreetMap · © CARTO'}).addTo(map);
+const layer=L.layerGroup().addTo(map);
+let cityMark=null;
+
+let cur=null, items=[], tab='all', reqId=0;
+
+/* ---------- city lookup ---------- */
+async function reverse(lat,lng){
+  const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=10&addressdetails=1&extratags=1&accept-language=he,en`);
+  if(!r.ok)throw 0; return r.json();
+}
+function cityFrom(j,lat,lng){
+  const a=j.address||{};
+  const name=a.city||a.town||a.village||a.municipality||a.county||a.state||j.name||'מקום';
+  const bb=(j.boundingbox||[]).map(Number);
+  return {key:(j.osm_type||'x')+(j.osm_id||Math.round(lat*100)+'_'+Math.round(lng*100)),name,country:a.country||'',
+    lat:+j.lat||lat,lng:+j.lon||lng,bb,wiki:(j.extratags||{}).wikipedia||'',en:(j.namedetails||{})['name:en']||''};
+}
+async function openAt(lat,lng){
+  const id=++reqId;
+  showPanel(); $('pT').textContent='מחפש…'; $('pS').textContent=''; $('pW').textContent=''; $('tabs').innerHTML='';
+  $('list').innerHTML='<div class="state"><div class="spin"></div>מזהה את המקום…</div>';
+  try{
+    const j=await reverse(lat,lng); if(id!==reqId)return;
+    if(!j||j.error){$('pT').textContent='אין כאן עיר';$('list').innerHTML='<div class="state">נראה שלחצת על ים או אזור ריק. נסה ללחוץ על עיר.</div>';return}
+    loadCity(cityFrom(j,lat,lng),id);
+  }catch(e){if(id===reqId){$('pT').textContent='שגיאה';$('list').innerHTML='<div class="state">לא הצלחתי לזהות את המקום. בדוק חיבור לאינטרנט ונסה שוב.</div>'}}
+}
+async function loadCity(c,id=++reqId){
+  cur=c; tab='all'; items=[];
+  $('pT').textContent=c.name; $('pS').textContent=c.country; $('pW').textContent='';
+  if(cityMark)cityMark.remove();
+  cityMark=L.circleMarker([c.lat,c.lng],{radius:9,color:'#fff',weight:3,fillColor:'#ff5a36',fillOpacity:1,bubblingMouseEvents:false}).addTo(map);
+  renderTabs(); $('list').innerHTML='<div class="state"><div class="spin"></div>אוסף אטרקציות, מלונות, מסעדות וטבע מהאינטרנט…<br><small>יכול לקחת כמה שניות</small></div>';
+  layer.clearLayers();
+  wiki(c,id);
+  try{
+    const data=await overpass(c); if(id!==reqId)return;
+    items=parse(data,c); draw();
+  }catch(e){
+    if(id!==reqId)return; items=[]; draw();
+    $('list').insertAdjacentHTML('afterbegin','<div class="state">שרת הנתונים עמוס כרגע. <button class="btn" id="retry" type="button">לנסות שוב</button></div>');
+    const b=$('retry'); if(b)b.onclick=()=>loadCity(c);
+  }
+}
+async function wiki(c,id){
+  try{
+    let lang='he',title=c.name;
+    if(c.wiki){const p=c.wiki.split(':');if(p.length>1){lang=p[0];title=p.slice(1).join(':')}}
+    const tryGet=async(l,t)=>{const r=await fetch(`https://${l}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(t)}`);if(!r.ok)throw 0;const j=await r.json();if(j.type==='disambiguation'||!j.extract)throw 0;return j.extract};
+    let txt='';
+    try{txt=await tryGet('he',c.name)}catch(e){try{txt=await tryGet(lang,title)}catch(e2){}}
+    if(id===reqId&&txt)$('pW').textContent=txt;
+  }catch(e){}
+}
+function box(c,d){ // bbox סביב מרכז העיר, מוגבל בגודל
+  let [s,n,w,e]=c.bb.length===4?c.bb:[c.lat-d,c.lat+d,c.lng-d,c.lng+d];
+  s=Math.max(s,c.lat-d);n=Math.min(n,c.lat+d);w=Math.max(w,c.lng-d);e=Math.min(e,c.lng+d);
+  if(n-s<0.04){s=c.lat-0.03;n=c.lat+0.03}if(e-w<0.04){w=c.lng-0.03;e=c.lng+0.03}
+  return [s,w,n,e].map(x=>x.toFixed(4)).join(',');
+}
+const OVER=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+async function overpass(c){
+  const b=box(c,0.12), B=box(c,0.45);
+  const q=`[out:json][timeout:30];(
+nwr["tourism"~"^(attraction|museum|viewpoint|theme_park|zoo|aquarium|gallery)$"]["name"](${b});
+nwr["historic"~"^(castle|monument|ruins|archaeological_site)$"]["name"]["wikidata"](${b});
+nwr["amenity"="place_of_worship"]["name"]["wikidata"]["tourism"](${b});
+nwr["tourism"~"^(hotel|hostel|guest_house|resort)$"]["name"](${b});
+nwr["amenity"~"^(restaurant|cafe)$"]["name"]["website"](${b});
+nwr["amenity"="restaurant"]["name"]["michelin"](${b});
+nwr["natural"~"^(peak|waterfall|beach|cave_entrance)$"]["name"]["wikidata"](${B});
+nwr["leisure"~"^(park|nature_reserve|garden)$"]["name"]["wikidata"](${B});
+nwr["boundary"~"^(national_park|protected_area)$"]["name"]["wikidata"](${B});
+);out center tags 700;`;
+  let last;
+  for(const u of OVER){
+    try{const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),35000);
+      const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ctl.signal});
+      clearTimeout(t); if(r.ok)return r.json(); last=r.status;}catch(e){last=e}
+  }
+  throw last;
+}
+function catOf(t){
+  if(/^(hotel|hostel|guest_house|resort)$/.test(t.tourism))return'h';
+  if(/^(restaurant|cafe)$/.test(t.amenity))return'r';
+  if(t.natural||t.leisure||t.boundary)return'n';
+  return'a';
+}
+function parse(d,c){
+  const seen=new Set(),out=[];
+  for(const e of d.elements||[]){
+    const t=e.tags||{}; const name=t['name:he']||t.name; if(!name)continue;
+    const lat=e.lat??e.center?.lat, lng=e.lon??e.center?.lon; if(lat==null)continue;
+    const cat=catOf(t), k=cat+name; if(seen.has(k))continue; seen.add(k);
+    const kind=KIND[t.tourism]||KIND[t.historic]||KIND[t.natural]||KIND[t.leisure]||KIND[t.boundary]||KIND[t.amenity]||'';
+    const url=okUrl(t.website||t['contact:website']||t.url);
+    let score=(t.wikidata?4:0)+(t.wikipedia?3:0)+(url?2:0)+(t.stars?+t.stars||1:0)+(t.michelin?4:0)+(t['name:en']?1:0);
+    const extra=[kind,t.stars?('★'.repeat(Math.min(5,+t.stars||0))):'',t.cuisine?t.cuisine.split(';')[0].replace(/_/g,' '):''].filter(Boolean).join(' · ');
+    out.push({id:e.type+e.id,cat,name,alt:t['name:en']&&t['name:en']!==name?t['name:en']:'',lat,lng,url,extra,score,wiki:t.wikipedia||''});
+  }
+  out.sort((x,y)=>y.score-x.score);
+  const per={a:0,h:0,r:0,n:0};
+  return out.filter(i=>++per[i.cat]<=40);
+}
+
+/* ---------- render ---------- */
+function allItems(){
+  if(!cur)return[];
+  const mine=S.custom.filter(m=>m.city===cur.key).map(m=>({...m,mine:true}));
+  return mine.concat(items);
+}
+function renderTabs(){
+  const its=allItems(),cnt={all:its.length};for(const k in CATS)cnt[k]=its.filter(i=>i.cat===k).length;
+  $('tabs').innerHTML=[['all','הכל'],...Object.entries(CATS)].map(([k,l])=>`<button type="button" role="tab" class="tab" data-t="${k}" aria-selected="${tab===k}">${l}${items.length||cnt[k]?' ('+cnt[k]+')':''}</button>`).join('');
+}
+const isSaved=id=>S.saved.some(s=>s.id===id);
+function card(i,city){
+  const cn=city||(cur&&(cur.en||cur.name))||'';
+  const wl=i.wiki&&i.wiki.includes(':')?`https://${i.wiki.split(':')[0]}.wikipedia.org/wiki/${encodeURIComponent(i.wiki.split(':').slice(1).join(':'))}`:'';
+  return `<article class="card${i.mine?' mine':''}" data-id="${esc(i.id)}">
+  <h3 data-fly="${i.lat},${i.lng}">${esc(i.name)}</h3>
+  <div class="meta"><i style="background:${COL[i.mine?'m':i.cat]}"></i>${esc(i.mine?'הוספתי בעצמי · '+CATS[i.cat]:(i.extra||CATS[i.cat]))}${i.alt?' · '+esc(i.alt):''}${i.cityName?' · '+esc(i.cityName):''}</div>
+  ${i.desc?`<p>${esc(i.desc)}</p>`:''}
+  <div class="links">${i.url?`<a class="go" href="${esc(i.url)}" target="_blank" rel="noopener">לאתר הרשמי ↗</a>`:`<a class="sec" href="${esc(gsearch(i.name,cn))}" target="_blank" rel="noopener">חיפוש האתר בגוגל</a>`}
+  ${i.lat!=null?`<a class="sec" href="${esc(gmaps(i.lat,i.lng,i.name))}" target="_blank" rel="noopener">גוגל מפות</a>`:''}
+  ${wl?`<a class="sec" href="${esc(wl)}" target="_blank" rel="noopener">ויקיפדיה</a>`:''}</div>
+  ${i.mine?`<button type="button" class="del" data-del="${esc(i.id)}">מחיקה</button>`:`<button type="button" class="star${isSaved(i.id)?' on':''}" data-star="${esc(i.id)}" aria-label="שמירה לטיול">${isSaved(i.id)?'★':'☆'}</button>`}
+  </article>`;
+}
+function draw(){
+  renderTabs(); layer.clearLayers();
+  const its=allItems().filter(i=>tab==='all'||i.cat===tab);
+  for(const i of its){
+    if(i.lat==null)continue;
+    L.circleMarker([i.lat,i.lng],{radius:7,color:'#fff',weight:2,fillColor:COL[i.mine?'m':i.cat],fillOpacity:1,bubblingMouseEvents:false})
+      .bindTooltip(i.name,{direction:'top'}).on('click',()=>{const el=document.querySelector(`.card[data-id="${CSS.escape(i.id)}"]`);if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.style.outline='3px solid var(--pin)';setTimeout(()=>el.style.outline='',1500)}}).addTo(layer);
+  }
+  if(!its.length){$('list').innerHTML='<div class="state">לא נמצאו מקומות בקטגוריה הזו כאן.<br>אפשר להוסיף משהו משלך למטה.</div>';return}
+  $('list').innerHTML=its.map(i=>card(i)).join('');
+  if(its.length&&cur){const g=L.featureGroup(layer.getLayers());try{map.fitBounds(g.getBounds().pad(.1),{maxZoom:14,paddingTopLeft:[0,70],paddingBottomRight:innerWidth>760?[450,0]:[0,innerHeight*.62]})}catch(e){}}
+}
+function showPanel(){$('panel').classList.add('open');document.body.classList.add('po');$('tip').style.display='none';$('addbar').style.display=''}
+function hidePanel(){$('panel').classList.remove('open','big');document.body.classList.remove('po');reqId++}
+
+/* ---------- my trip (saved) ---------- */
+function showTrip(){
+  cur=null; reqId++; layer.clearLayers(); if(cityMark)cityMark.remove();
+  showPanel(); $('addbar').style.display='none';
+  $('pT').textContent='הטיול שלי'; $('pS').textContent=S.saved.length+' מקומות שמורים · '+S.custom.length+' מקומות שהוספתי'; $('pW').textContent=''; $('tabs').innerHTML='';
+  const all=S.saved.concat(S.custom.map(m=>({...m,mine:true})));
+  if(!all.length){$('list').innerHTML='<div class="state">עוד לא שמרת כלום.<br>לחץ על ☆ ליד מקום כדי לשמור אותו כאן.</div>';return}
+  $('list').innerHTML=all.map(i=>card(i,i.cityName)).join('');
+  for(const i of all)if(i.lat!=null)L.circleMarker([i.lat,i.lng],{radius:7,color:'#fff',weight:2,fillColor:COL[i.mine?'m':i.cat],fillOpacity:1,bubblingMouseEvents:false}).bindTooltip(i.name).addTo(layer);
+  try{map.fitBounds(L.featureGroup(layer.getLayers()).getBounds().pad(.2),{maxZoom:12})}catch(e){}
+}
+
+/* ---------- events ---------- */
+map.on('click',e=>openAt(e.latlng.lat,e.latlng.lng));
+$('pX').onclick=hidePanel;
+$('grab').onclick=()=>$('panel').classList.toggle('big');
+$('tabs').onclick=e=>{const t=e.target.closest('.tab');if(t){tab=t.dataset.t;draw()}};
+$('list').onclick=e=>{
+  const f=e.target.closest('[data-fly]');if(f){const [a,b]=f.dataset.fly.split(',').map(Number);if(!isNaN(a))map.flyTo([a,b],16);if(innerWidth<=760)$('panel').classList.remove('big');return}
+  const s=e.target.closest('[data-star]');
+  if(s){const id=s.dataset.star;
+    if(isSaved(id))S.saved=S.saved.filter(x=>x.id!==id);
+    else{const it=items.find(x=>x.id===id);if(it)S.saved.push({...it,cityName:cur?cur.name:''})}
+    persist(); s.classList.toggle('on',isSaved(id)); s.textContent=isSaved(id)?'★':'☆';
+    if(!cur)showTrip(); return}
+  const d=e.target.closest('[data-del]');
+  if(d){S.custom=S.custom.filter(x=>x.id!==d.dataset.del);persist();cur?draw():showTrip()}
+};
+$('tripBtn').onclick=showTrip;
+$('locBtn').onclick=()=>{if(!navigator.geolocation)return;navigator.geolocation.getCurrentPosition(p=>{map.setView([p.coords.latitude,p.coords.longitude],12);openAt(p.coords.latitude,p.coords.longitude)},()=>{})};
+
+/* add custom */
+$('addBtn').onclick=()=>{if(!cur)return;$('form').reset();$('fE').textContent='';$('fD').textContent=cur.name;if(tab!=='all')$('fC').value=tab;$('mod').classList.add('show');$('fN').focus()};
+$('fX').onclick=()=>$('mod').classList.remove('show');
+$('mod').onclick=e=>{if(e.target.id==='mod')$('mod').classList.remove('show')};
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  const name=$('fN').value.trim(),u=$('fU').value.trim();
+  if(!name){$('fE').textContent='צריך שם';return}
+  if(u&&!okUrl(u)){$('fE').textContent='הקישור צריך להתחיל ב-https://';return}
+  const c=map.getCenter();
+  S.custom.push({id:'m'+Date.now().toString(36),city:cur.key,cityName:cur.name,cat:$('fC').value,name,url:okUrl(u),desc:$('fT').value.trim(),lat:cur.lat,lng:cur.lng});
+  persist(); tab=$('fC').value; $('mod').classList.remove('show'); draw();
+};
+
+/* search */
+let st=null;
+$('q').addEventListener('input',()=>{clearTimeout(st);const v=$('q').value.trim();if(v.length<2){$('sug').style.display='none';return}st=setTimeout(()=>search(v),450)});
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'){const b=$('sug').querySelector('button');if(b)b.click()}});
+async function search(v){
+  try{
+    const r=await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(v)}&limit=6&addressdetails=1&extratags=1&accept-language=he,en`);
+    const js=await r.json();
+    $('sug').innerHTML=js.map((j,k)=>`<button type="button" data-k="${k}">${esc(j.name||j.display_name.split(',')[0])}<small>${esc(j.display_name)}</small></button>`).join('')||'<button type="button" disabled>לא נמצא</button>';
+    $('sug').style.display='block';
+    $('sug').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{
+      const j=js[+b.dataset.k];$('sug').style.display='none';$('q').value=j.name||'';$('q').blur();
+      map.setView([+j.lat,+j.lon],12); showPanel(); loadCity(cityFrom(j,+j.lat,+j.lon));
+    });
+  }catch(e){}
+}
+document.addEventListener('click',e=>{if(!e.target.closest('.search'))$('sug').style.display='none'});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('mod').classList.remove('show');hidePanel()}});
+}
+</script>
+</body>
+</html>
