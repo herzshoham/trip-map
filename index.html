@@ -196,7 +196,7 @@ function drawLabels(){
     if(placed.some(q=>!(r.r<q.l||r.l>q.r||r.b<q.t||r.t>q.b)))continue;
     placed.push(r);
     L.marker([x.lat,x.lng],{interactive:!x.c,keyboard:false,icon:L.divIcon({className:'lbl'+(x.c?' cty':''),html:`<span>${esc(x.n)}</span>`,iconSize:[0,0]})})
-      .on('click',()=>openAt(x.lat,x.lng)).addTo(lblLayer);
+      .on('click',()=>openAt(x.lat,x.lng,x.n)).addTo(lblLayer);
   }
 }
 map.on('moveend zoomend',()=>{drawLabels();loadSmall()});
@@ -209,24 +209,24 @@ let cur=null, items=[], tab='all', reqId=0;
 
 /* ---------- city lookup ---------- */
 async function reverse(lat,lng){
-  const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=10&addressdetails=1&extratags=1&accept-language=he,en`);
+  const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=12&addressdetails=1&extratags=1&namedetails=1&accept-language=he,en`);
   if(!r.ok)throw 0; return r.json();
 }
 function cityFrom(j,lat,lng){
   const a=j.address||{};
-  const name=a.city||a.town||a.village||a.municipality||a.county||a.state||j.name||'מקום';
+  const nd=j.namedetails||{};const name=a.city||a.town||a.village||nd['name:he']||a.municipality||a.county||a.state||j.name||'מקום';
   const bb=(j.boundingbox||[]).map(Number);
   return {key:(j.osm_type||'x')+(j.osm_id||Math.round(lat*100)+'_'+Math.round(lng*100)),name,country:a.country||'',
     lat:+j.lat||lat,lng:+j.lon||lng,bb,wiki:(j.extratags||{}).wikipedia||'',wd:(j.extratags||{}).wikidata||'',en:(j.namedetails||{})['name:en']||''};
 }
-async function openAt(lat,lng){
+async function openAt(lat,lng,heName){
   const id=++reqId;
   showPanel(); $('pT').textContent='מחפש…'; $('pS').textContent=''; $('pW').textContent=''; $('tabs').innerHTML='';
   $('list').innerHTML='<div class="state"><div class="spin"></div>מזהה את המקום…</div>';
   try{
     const j=await reverse(lat,lng); if(id!==reqId)return;
     if(!j||j.error){$('pT').textContent='אין כאן עיר';$('list').innerHTML='<div class="state">נראה שלחצת על ים או אזור ריק. נסה ללחוץ על עיר.</div>';return}
-    loadCity(cityFrom(j,lat,lng),id);
+    const c=cityFrom(j,lat,lng);if(heName){c.name=heName;c.lat=lat;c.lng=lng}loadCity(c,id);
   }catch(e){if(id===reqId){$('pT').textContent='שגיאה';$('list').innerHTML='<div class="state">לא הצלחתי לזהות את המקום. בדוק חיבור לאינטרנט ונסה שוב.</div>'}}
 }
 async function loadCity(c,id=++reqId){
@@ -243,15 +243,39 @@ async function loadCity(c,id=++reqId){
 (nwr["tourism"~"^(hotel|hostel|guest_house|resort)$"]["name"](${b}););out center tags 90;
 (nwr["amenity"~"^(restaurant|cafe)$"]["name"](${b}););out center tags 120;
 (nwr["natural"~"^(peak|waterfall|beach|cave_entrance|hot_spring)$"]["name"](${B});nwr["leisure"~"^(park|nature_reserve|garden)$"]["name"]["wikidata"](${B});nwr["boundary"~"^(national_park|protected_area)$"]["name"](${B}););out center tags 70;`;
-  let pending=2, fitted=false, osmFailed=false;
+  const PH=[['hotel','h',0],['restaurant','r',0],['tourist attraction','a',0],['museum','a',0],['waterfall','n',1],['national park','n',1],['hostel','h',0],['guest house','h',0],['cafe','r',0],['viewpoint','a',0],['beach','n',1],['resort','h',0],['peak','n',1],['zoo','a',0],['hot spring','n',1]];
+  let pending=2+PH.length, fitted=false;
   const done=()=>{if(id!==reqId)return;pending--;
-    if(pending>0&&!allItems().length){$('list').innerHTML='<div class="state"><div class="spin"></div>אוסף מלונות, מסעדות ואטרקציות…<br><small>יכול לקחת עד חצי דקה</small></div>';return}
-    draw(!fitted);fitted=true;
-    if(pending>0)$('list').insertAdjacentHTML('beforeend','<div class="state"><div class="spin"></div>טוען מלונות, מסעדות וטבע…</div>');
-    if(pending===0&&osmFailed){$('list').insertAdjacentHTML('afterbegin','<div class="state">שרת המלונות והמסעדות עמוס כרגע. <button class="btn" id="retry" type="button">לנסות שוב</button></div>');const r=$('retry');if(r)r.onclick=()=>loadCity(c)}};
-  const add=arr=>{const names=new Set(items.map(i=>i.cat+i.name));for(const x of arr)if(!names.has(x.cat+x.name)){items.push(x);names.add(x.cat+x.name)}items.sort((x,y)=>y.score-x.score)};
+    if(pending>0&&!allItems().length){$('list').innerHTML='<div class="state"><div class="spin"></div>אוסף מלונות, מסעדות ואטרקציות…</div>';return}
+    draw(!fitted&&pending<PH.length-3);if(pending<PH.length-3)fitted=true;
+    if(pending>0)$('list').insertAdjacentHTML('beforeend','<div class="state"><div class="spin"></div>ממשיך לחפש… ('+pending+')</div>');
+    else if(!allItems().length){$('list').innerHTML='<div class="state">לא מצאתי מקומות כאן. <button class="btn" id="retry" type="button">לנסות שוב</button></div>';const r=$('retry');if(r)r.onclick=()=>loadCity(c)}};
+  const add=arr=>{const names=new Set(items.map(i=>i.cat+i.name.toLowerCase()));for(const x of arr)if(!names.has(x.cat+x.name.toLowerCase())){items.push(x);names.add(x.cat+x.name.toLowerCase())}items.sort((x,y)=>y.score-x.score)};
   wikiPlaces(c).then(arr=>{if(id===reqId){add(arr);done()}}).catch(()=>{if(id===reqId)done()});
-  overpass(q).then(d=>{if(id===reqId){add(parse(d,c));done()}}).catch(()=>{if(id===reqId){osmFailed=true;done()}});
+  overpass(q).then(d=>{if(id===reqId){add(parse(d,c));done()}}).catch(()=>{if(id===reqId)done()});
+  (async()=>{ // חיפוש לפי סוג מקום, בקשה אחת בשנייה (מדיניות השרת)
+    for(const [ph,cat,wide] of PH){
+      if(id!==reqId)return;
+      try{add(await nsearch(c,ph,cat,wide?0.3:0.08))}catch(e){}
+      done();
+      await new Promise(r=>setTimeout(r,1100));
+    }
+  })();
+}
+async function nsearch(c,phrase,cat,d){
+  const vb=[c.lng-d,c.lat+d,c.lng+d,c.lat-d].map(x=>x.toFixed(4)).join(',');
+  const r=await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(phrase)}&viewbox=${vb}&bounded=1&limit=40&extratags=1&namedetails=1&accept-language=he,en`);
+  if(!r.ok)throw r.status;
+  const js=await r.json();
+  return js.filter(j=>j.name||j.namedetails).map(j=>{
+    const nd=j.namedetails||{},t=j.extratags||{};
+    const name=nd['name:he']||nd['name:en']||j.name||nd.name; if(!name)return null;
+    const url=okUrl(t.website||t['contact:website']||t.url);
+    const kind=KIND[j.type]||'';
+    const extra=[kind,t.stars?'★'.repeat(Math.min(5,+t.stars||0)):'',t.cuisine?t.cuisine.split(';')[0].replace(/_/g,' '):''].filter(Boolean).join(' · ');
+    const score=(t.wikidata?4:0)+(t.wikipedia?3:0)+(url?2:0)+(t.stars?+t.stars||1:0)+(nd['name:en']?1:0)+(j.importance||0)*5;
+    return {id:'n'+j.osm_type+j.osm_id,cat,name,alt:nd['name:he']&&nd['name:en']?nd['name:en']:'',lat:+j.lat,lng:+j.lon,url,extra,score,wiki:t.wikipedia||''};
+  }).filter(Boolean);
 }
 async function wikiPlaces(c){
   const get=async l=>{const r=await fetch(`https://${l}.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${c.lat}|${c.lng}&gsradius=10000&gslimit=40&format=json&origin=*`);const j=await r.json();return (j.query?.geosearch||[]).map(g=>({l,g}))};
@@ -285,7 +309,7 @@ function box(c,d){
 async function overpass(q){ // שרת אחד בכל פעם, מעבר לשרת הבא אם נכשל
   let last;
   for(const u of OVER){
-    const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),30000);
+    const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),20000);
     try{
       const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ctl.signal});
       clearTimeout(t);
